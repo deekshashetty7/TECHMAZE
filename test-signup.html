@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Signup - Debug</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #1e293b;
+            color: #e2e8f0;
+        }
+        .container {
+            background: #334155;
+            padding: 30px;
+            border-radius: 10px;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+            border: 1px solid #475569;
+            background: #1e293b;
+            color: #e2e8f0;
+            box-sizing: border-box;
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            border: none;
+            border-radius: 5px;
+            background: #0ea5e9;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #0284c7;
+        }
+        button:disabled {
+            background: #475569;
+            cursor: not-allowed;
+        }
+        .log {
+            background: #1e293b;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 5px;
+            max-height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .error {
+            color: #f87171;
+        }
+        .success {
+            color: #34d399;
+        }
+        .info {
+            color: #60a5fa;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 Signup Debug Tool</h1>
+        <p>Test your Supabase signup functionality</p>
+        
+        <input type="email" id="email" placeholder="Email" value="test@example.com">
+        <input type="password" id="password" placeholder="Password (min 6 chars)" value="password123">
+        <input type="text" id="username" placeholder="Username" value="testuser123">
+        
+        <button onclick="testSignup()" id="signupBtn">Test Signup</button>
+        <button onclick="checkConnection()" id="connBtn">Check Connection</button>
+        <button onclick="clearLog()">Clear Log</button>
+        
+        <div class="log" id="log"></div>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'https://pnldupzycqxzqyyxabkz.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_6lZuwAF-7fp_roR4d9-ydA_9BsdISH1';
+        
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        
+        function log(message, type = 'info') {
+            const logEl = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const className = type;
+            logEl.innerHTML += `<div class="${className}">[${timestamp}] ${message}</div>`;
+            logEl.scrollTop = logEl.scrollHeight;
+            console.log(message);
+        }
+        
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+        
+        async function checkConnection() {
+            log('Checking Supabase connection...', 'info');
+            const btn = document.getElementById('connBtn');
+            btn.disabled = true;
+            
+            try {
+                // Test basic connection
+                const { data, error } = await supabase.from('profiles').select('count').limit(1);
+                
+                if (error) {
+                    log(`❌ Connection Error: ${error.message}`, 'error');
+                    log(`Error Code: ${error.code}`, 'error');
+                    log(`Error Details: ${JSON.stringify(error, null, 2)}`, 'error');
+                } else {
+                    log('✅ Successfully connected to Supabase!', 'success');
+                    log('Database is reachable', 'success');
+                }
+                
+                // Test auth
+                const { data: sessionData, error: authError } = await supabase.auth.getSession();
+                if (authError) {
+                    log(`⚠️ Auth Error: ${authError.message}`, 'error');
+                } else {
+                    log('✅ Auth service is working', 'success');
+                }
+                
+            } catch (err) {
+                log(`❌ Unexpected Error: ${err.message}`, 'error');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+        
+        async function testSignup() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const username = document.getElementById('username').value;
+            const btn = document.getElementById('signupBtn');
+            
+            if (!email || !password || !username) {
+                log('❌ Please fill all fields', 'error');
+                return;
+            }
+            
+            btn.disabled = true;
+            log('═══════════════════════════════════', 'info');
+            log(`Starting signup test...`, 'info');
+            log(`Email: ${email}`, 'info');
+            log(`Username: ${username}`, 'info');
+            
+            try {
+                // Step 1: Signup
+                log('Step 1: Creating auth user...', 'info');
+                const { data: authData, error: authError } = await supabase.auth.signUp({
+                    email,
+                    password,
+                    options: {
+                        data: { username }
+                    }
+                });
+                
+                if (authError) {
+                    log(`❌ Auth Error: ${authError.message}`, 'error');
+                    log(`Error Status: ${authError.status}`, 'error');
+                    log(`Full Error: ${JSON.stringify(authError, null, 2)}`, 'error');
+                    return;
+                }
+                
+                log(`✅ Auth user created!`, 'success');
+                log(`User ID: ${authData.user?.id}`, 'success');
+                log(`Email: ${authData.user?.email}`, 'success');
+                log(`Session: ${authData.session ? 'Created' : 'No session (email confirmation may be required)'}`, authData.session ? 'success' : 'info');
+                
+                if (!authData.user) {
+                    log('❌ No user returned from signup', 'error');
+                    return;
+                }
+                
+                // Step 2: Create profile
+                log('Step 2: Creating user profile...', 'info');
+                const { data: profileData, error: profileError } = await supabase
+                    .from('profiles')
+                    .insert([{
+                        id: authData.user.id,
+                        username,
+                        updated_at: new Date().toISOString()
+                    }])
+                    .select();
+                
+                if (profileError) {
+                    log(`❌ Profile Error: ${profileError.message}`, 'error');
+                    log(`Error Code: ${profileError.code}`, 'error');
+                    log(`Error Details: ${JSON.stringify(profileError, null, 2)}`, 'error');
+                    
+                    if (profileError.code === '23505') {
+                        if (profileError.message.includes('username')) {
+                            log('→ Username already exists', 'error');
+                        } else {
+                            log('→ Duplicate key violation', 'error');
+                        }
+                    }
+                    return;
+                }
+                
+                log(`✅ Profile created successfully!`, 'success');
+                log(`Profile data: ${JSON.stringify(profileData, null, 2)}`, 'success');
+                log('═══════════════════════════════════', 'success');
+                log('🎉 SIGNUP SUCCESSFUL!', 'success');
+                
+            } catch (err) {
+                log(`❌ Unexpected Error: ${err.message}`, 'error');
+                log(`Error stack: ${err.stack}`, 'error');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+        
+        // Auto-check connection on load
+        window.addEventListener('load', () => {
+            log('Debug tool loaded', 'info');
+            log(`Supabase URL: ${SUPABASE_URL}`, 'info');
+            setTimeout(checkConnection, 500);
+        });
+    </script>
+</body>
+</html>
